@@ -15,11 +15,18 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+const val CAT_ENT = "Развлечения"
+const val CAT_COM = "Общение"
+const val CAT_CRE = "Креативность"
+const val CAT_OTH = "Прочее"
+val CAT_ORDER = listOf(CAT_ENT, CAT_COM, CAT_CRE, CAT_OTH)
+
 class Stats(
     val perApp: Map<String, Long>,
     val launches: Map<String, Int>,
     val unlocks: Int,
-    val hours: LongArray
+    val hours: LongArray,
+    val hoursByPkg: Map<String, LongArray>
 )
 
 data class AppUsage(val pkg: String, val label: String, val millis: Long)
@@ -33,6 +40,8 @@ class Data(
     val categories: List<Pair<String, Long>>,
     val days: List<Pair<String, Long>>,
     val dayMaps: List<Map<String, Long>>,
+    val dayCats: List<Map<String, Long>>,
+    val hourCats: Map<String, LongArray>,
     val weekAvg: Long,
     val prevAvg: Long,
     val streak: Int
@@ -88,12 +97,14 @@ fun scan(ctx: Context, from: Long, to: Long): Stats {
     val total = HashMap<String, Long>()
     val launches = HashMap<String, Int>()
     val hours = LongArray(24)
+    val hp = HashMap<String, LongArray>()
     var unlocks = 0
     var lastFg: String? = null
 
     fun addSession(p: String, s: Long, t: Long) {
         if (t <= s) return
         total[p] = (total[p] ?: 0L) + (t - s)
+        val arr = hp.getOrPut(p) { LongArray(24) }
         var cur = s
         val cal = Calendar.getInstance()
         while (cur < t) {
@@ -105,6 +116,7 @@ fun scan(ctx: Context, from: Long, to: Long): Stats {
             cal.add(Calendar.HOUR_OF_DAY, 1)
             val next = minOf(cal.timeInMillis, t)
             hours[h] += next - cur
+            arr[h] += next - cur
             cur = next
         }
     }
@@ -131,7 +143,7 @@ fun scan(ctx: Context, from: Long, to: Long): Stats {
     for ((p, s) in open) {
         if (ok(p)) addSession(p, s, end)
     }
-    return Stats(total, launches, unlocks, hours)
+    return Stats(total, launches, unlocks, hours, hp)
 }
 
 fun label(ctx: Context, pkg: String): String = try {
@@ -141,20 +153,30 @@ fun label(ctx: Context, pkg: String): String = try {
     pkg
 }
 
-fun categoryOf(ctx: Context, pkg: String): String = try {
-    when (ctx.packageManager.getApplicationInfo(pkg, 0).category) {
-        ApplicationInfo.CATEGORY_GAME -> "Игры"
-        ApplicationInfo.CATEGORY_SOCIAL -> "Соцсети"
-        ApplicationInfo.CATEGORY_VIDEO -> "Видео"
-        ApplicationInfo.CATEGORY_AUDIO -> "Музыка"
-        ApplicationInfo.CATEGORY_IMAGE -> "Фото"
-        ApplicationInfo.CATEGORY_NEWS -> "Новости"
-        ApplicationInfo.CATEGORY_MAPS -> "Карты"
-        ApplicationInfo.CATEGORY_PRODUCTIVITY -> "Работа"
-        else -> "Прочее"
+fun categoryOf(ctx: Context, pkg: String): String {
+    val byAndroid = try {
+        when (ctx.packageManager.getApplicationInfo(pkg, 0).category) {
+            ApplicationInfo.CATEGORY_GAME,
+            ApplicationInfo.CATEGORY_VIDEO,
+            ApplicationInfo.CATEGORY_AUDIO -> CAT_ENT
+            ApplicationInfo.CATEGORY_SOCIAL -> CAT_COM
+            ApplicationInfo.CATEGORY_IMAGE -> CAT_CRE
+            else -> CAT_OTH
+        }
+    } catch (e: Exception) {
+        CAT_OTH
     }
-} catch (e: Exception) {
-    "Прочее"
+    if (byAndroid != CAT_OTH) return byAndroid
+    val p = pkg.lowercase()
+    val com = listOf("telegram", "whatsapp", "viber", "vkontakte", "messenger", "discord", "instagram", "snapchat", "signal")
+    val ent = listOf("youtube", "musically", "ugc.trill", "netflix", "twitch", "spotify", "kinopoisk", "ivi", "okko", "game")
+    val cre = listOf("camera", "gallery", "photos", "capcut", "lightroom", "picsart", "vsco")
+    return when {
+        com.any { p.contains(it) } -> CAT_COM
+        ent.any { p.contains(it) } -> CAT_ENT
+        cre.any { p.contains(it) } -> CAT_CRE
+        else -> CAT_OTH
+    }
 }
 
 fun fmt(ms: Long): String {
@@ -175,14 +197,23 @@ fun load(ctx: Context, range: Int): Data {
         else -> dayStart(6) to now
     }
     val s = scan(ctx, from, to)
+    val catCache = HashMap<String, String>()
+    fun cat(p: String): String = catCache.getOrPut(p) { categoryOf(ctx, p) }
+
     val apps = s.perApp.entries
         .filter { it.value >= 30_000 }
         .map { AppUsage(it.key, label(ctx, it.key), it.value) }
         .sortedByDescending { it.millis }
     val cats = apps
-        .groupBy { categoryOf(ctx, it.pkg) }
+        .groupBy { cat(it.pkg) }
         .map { (k, v) -> k to v.sumOf { it.millis } }
         .sortedByDescending { it.second }
+
+    val hourCats = HashMap<String, LongArray>()
+    for ((p, arr) in s.hoursByPkg) {
+        val a = hourCats.getOrPut(cat(p)) { LongArray(24) }
+        for (i in 0 until 24) a[i] += arr[i]
+    }
 
     val dayStats = (6 downTo 0).map { i ->
         scan(ctx, dayStart(i), if (i == 0) now else dayStart(i - 1))
@@ -190,6 +221,14 @@ fun load(ctx: Context, range: Int): Data {
     val fmtDay = SimpleDateFormat("EE", Locale("ru"))
     val days = dayStats.mapIndexed { idx, st ->
         fmtDay.format(Date(dayStart(6 - idx))) to st.perApp.values.sum()
+    }
+    val dayCats = dayStats.map { st ->
+        val m = HashMap<String, Long>()
+        for ((p, v) in st.perApp) {
+            val c = cat(p)
+            m[c] = (m[c] ?: 0L) + v
+        }
+        m as Map<String, Long>
     }
     for (idx in 0..5) Prefs.saveDay(ctx, dayKey(6 - idx), days[idx].second)
 
@@ -214,6 +253,8 @@ fun load(ctx: Context, range: Int): Data {
         categories = cats,
         days = days,
         dayMaps = dayStats.map { it.perApp },
+        dayCats = dayCats,
+        hourCats = hourCats,
         weekAvg = weekAvg,
         prevAvg = prevAvg,
         streak = streak
