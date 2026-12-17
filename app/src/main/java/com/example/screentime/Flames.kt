@@ -146,7 +146,7 @@ private fun flamePath(ox: Float, oy: Float, w: Float, h: Float): Path {
         lineTo(x(0.09f), y(0.18f))
         lineTo(x(0.30f), y(0.30f))
         lineTo(x(0.54f), y(0.03f))
-        quadTo(x(0.60f), y(0.00f), x(0.66f), y(0.06f))
+        quadraticBezierTo(x(0.60f), y(0.00f), x(0.66f), y(0.06f))
         cubicTo(x(0.88f), y(0.32f), x(0.98f), y(0.50f), x(0.97f), y(0.66f))
         cubicTo(x(0.95f), y(0.88f), x(0.76f), y(1.00f), x(0.50f), y(1.00f))
         close()
