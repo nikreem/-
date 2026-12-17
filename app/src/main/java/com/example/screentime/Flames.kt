@@ -87,7 +87,7 @@ fun daysWord(n: Int): String {
 private var screenCacheAt = 0L
 private var screenCacheVal = 0L
 
-private fun todayScreen(ctx: Context): Long {
+fun todayScreen(ctx: Context): Long {
     val now = System.currentTimeMillis()
     if (now - screenCacheAt > 60_000L) {
         screenCacheVal = scan(ctx, dayStart(0), now).perApp.values.sum()
@@ -155,7 +155,7 @@ private fun flamePath(ox: Float, oy: Float, w: Float, h: Float): Path {
 
 @Composable
 fun FlameIcon(lit: Boolean, top: Color, bottom: Color, modifier: Modifier = Modifier) {
-    val dark = isSystemInDarkTheme()
+    val dark = appDark()
     Canvas(modifier) {
         val w = size.width
         val h = size.height

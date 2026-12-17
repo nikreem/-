@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -87,7 +88,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil
 
-val AccentBlue = Color(0xFF0A84FF)
+val AccentBlue: Color get() = Look.accentColor
 val Muted = Color(0xFF8E8E93)
 
 class Seg(val color: Color, val v: Long)
@@ -100,15 +101,20 @@ fun catColor(n: String): Color = when (n) {
 }
 
 @Composable
-fun cardBg(): Color = if (isSystemInDarkTheme()) Color(0xFF1C1C1E) else Color.White
+fun cardBg(): Color = when {
+    !appDark() -> Color.White
+    Look.theme == 2 -> Color(0xFF1F1F22)
+    else -> Color(0xFF1C1C1E)
+}
 
 @Composable
-fun dividerColor(): Color = if (isSystemInDarkTheme()) Color(0xFF38383A) else Color(0xFFE5E5EA)
+fun dividerColor(): Color = if (appDark()) Color(0xFF38383A) else Color(0xFFE5E5EA)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        Look.load(this)
         Reports.schedule(this)
         if (StepSync.allowed(this)) StepsReceiver.schedule(this)
         setContent { AppTheme { App() } }
@@ -117,15 +123,23 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+    val dark = appDark()
+    val acc = Look.accentColor
+    val bg = when {
+        !dark -> Color(0xFFF2F2F7)
+        Look.theme == 2 -> Color(0xFF101012)
+        else -> Color.Black
+    }
     val scheme = if (dark) {
-        darkColorScheme(primary = AccentBlue, background = Color.Black, surface = Color.Black)
+        darkColorScheme(primary = acc, background = bg, surface = bg)
     } else {
-        lightColorScheme(
-            primary = AccentBlue,
-            background = Color(0xFFF2F2F7),
-            surface = Color(0xFFF2F2F7)
-        )
+        lightColorScheme(primary = acc, background = bg, surface = bg)
+    }
+    val act = LocalContext.current as? ComponentActivity
+    LaunchedEffect(dark) {
+        val clear = android.graphics.Color.TRANSPARENT
+        val style = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
+        act?.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
     }
     MaterialTheme(colorScheme = scheme) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -141,7 +155,7 @@ fun CardBox(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(Look.cardRadius))
             .background(cardBg())
             .padding(16.dp)
     ) { content() }
@@ -167,7 +181,7 @@ fun Title(t: String) {
 
 @Composable
 fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    val dark = isSystemInDarkTheme()
+    val dark = appDark()
     val track = if (dark) Color(0xFF1C1C1E) else Color(0xFFE3E3E8)
     val pill = if (dark) Color(0xFF636366) else Color.White
     Row(
@@ -384,14 +398,17 @@ fun PermissionScreen(ctx: Context) {
 @Composable
 fun Root(refresh: Int) {
     val ctx = LocalContext.current
-    var tab by remember { mutableStateOf(0) }
+    var tab by remember { mutableStateOf(Look.startTab) }
     var range by remember { mutableStateOf(0) }
     var selected by remember { mutableStateOf<String?>(null) }
     var data by remember { mutableStateOf<Data?>(null) }
 
     LaunchedEffect(range, refresh) {
         data = withContext(Dispatchers.IO) { load(ctx, range) }
-        withContext(Dispatchers.IO) { WidgetProvider.refreshAll(ctx) }
+        withContext(Dispatchers.IO) {
+            WidgetProvider.refreshAll(ctx)
+            StatsWidget.refreshAll(ctx)
+        }
     }
     BackHandler(enabled = selected != null) { selected = null }
 
@@ -746,194 +763,6 @@ fun DetailScreen(d: Data, pkg: String, onBack: () -> Unit) {
                     fontSize = 12.sp, color = Muted
                 )
             }
-        }
-        Spacer(Modifier.height(24.dp))
-    }
-}
-
-// ---------- Детокс ----------
-
-@Composable
-fun DetoxScreen(refresh: Int) {
-    val ctx = LocalContext.current
-    var tick by remember { mutableStateOf(0) }
-    var hours by remember { mutableStateOf(2) }
-    var phrase by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(1000)
-            tick++
-        }
-    }
-    val refreshKey = tick + refresh
-    val on = guardEnabled(ctx)
-    val active = Prefs.detoxActive(ctx)
-
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
-    ) {
-        Title("Детокс")
-
-        if (active) {
-            val remain = Prefs.detoxEnd(ctx) - System.currentTimeMillis()
-            CardBox {
-                Column {
-                    Text("До конца", fontSize = 15.sp, color = Muted)
-                    Text(fmt(remain), fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(8.dp))
-                    Text("Срочных разблокировок: ${Prefs.unlocksLeft(ctx)} из ${Prefs.UNLOCKS}", fontSize = 16.sp)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Остальные приложения закрыты заставкой. Доступны звонки, настройки и это приложение.",
-                        fontSize = 13.sp, color = Muted
-                    )
-                }
-            }
-            Cap("Выйти раньше")
-            CardBox {
-                Column {
-                    OutlinedTextField(
-                        value = phrase,
-                        onValueChange = { phrase = it },
-                        label = { Text("Напишите «сдаюсь»") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Button(
-                        enabled = phrase.trim().lowercase() == "сдаюсь",
-                        onClick = {
-                            Prefs.endDetoxEarly(ctx)
-                            phrase = ""
-                        }
-                    ) { Text("Завершить досрочно") }
-                }
-            }
-        } else {
-            CardBox {
-                Text(
-                    "Телефон закрывается заставкой на выбранное время. Открыты звонки, настройки и это приложение. " +
-                        "На период даётся ${Prefs.UNLOCKS} срочные разблокировки по ${Prefs.PASS_MIN} минут.",
-                    fontSize = 15.sp
-                )
-            }
-            if (!on) {
-                Cap("Служба защиты")
-                CardBox {
-                    Column {
-                        Text("Она нужна для детокса и для лимитов приложений.", fontSize = 15.sp)
-                        Spacer(Modifier.height(8.dp))
-                        Button(onClick = {
-                            ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                        }) { Text("Включить службу защиты") }
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Найдите «Экранное время» в списке служб. Если переключатель серый: Настройки → Приложения → Экранное время → меню ⋮ → «Разрешить ограниченные настройки».",
-                            fontSize = 12.sp, color = Muted
-                        )
-                    }
-                }
-            }
-            Cap("Длительность")
-            CardBox {
-                Column {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(1, 2, 4, 8).forEach { h ->
-                            FilterChip(selected = hours == h, onClick = { hours = h }, label = { Text("$h ч") })
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Button(enabled = on, onClick = { Prefs.startDetox(ctx, hours * 60) }) {
-                        Text("Начать детокс на $hours ч")
-                    }
-                }
-            }
-        }
-        Text(
-            "Завершённых детоксов: ${Prefs.detoxDone(ctx)}",
-            fontSize = 14.sp, color = Muted,
-            modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 24.dp)
-        )
-    }
-}
-
-// ---------- Настройки ----------
-
-@Composable
-fun SettingsScreen() {
-    val ctx = LocalContext.current
-    var goal by remember { mutableStateOf(Prefs.goal(ctx)) }
-    var on by remember { mutableStateOf(Prefs.reportOn(ctx)) }
-    var hour by remember { mutableStateOf(Prefs.reportHour(ctx)) }
-    val notif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
-    ) {
-        Title("Настройки")
-
-        Cap("Дневная цель")
-        CardBox {
-            Column {
-                Text(if (goal == 0) "Не задана" else fmt(goal * 60_000L), fontSize = 22.sp)
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = {
-                        goal = (goal - 30).coerceAtLeast(0)
-                        Prefs.setGoal(ctx, goal)
-                    }) { Text("−30 мин") }
-                    Button(onClick = {
-                        goal += 30
-                        Prefs.setGoal(ctx, goal)
-                    }) { Text("+30 мин") }
-                }
-                Spacer(Modifier.height(6.dp))
-                Text("Серия считает дни подряд, когда вы уложились в цель.", fontSize = 12.sp, color = Muted)
-            }
-        }
-
-        Cap("Вечерний отчёт")
-        CardBox {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Switch(checked = on, onCheckedChange = {
-                        on = it
-                        Prefs.setReportOn(ctx, it)
-                        Reports.schedule(ctx)
-                        if (it && Build.VERSION.SDK_INT >= 33) {
-                            notif.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                    })
-                    Spacer(Modifier.width(12.dp))
-                    Text(if (on) "Включён" else "Выключен", fontSize = 16.sp)
-                }
-                Spacer(Modifier.height(10.dp))
-                Text("Время: ${String.format(Locale.US, "%02d:00", hour)}", fontSize = 16.sp)
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = {
-                        hour = (hour + 23) % 24
-                        Prefs.setReportHour(ctx, hour)
-                        Reports.schedule(ctx)
-                    }) { Text("−1 ч") }
-                    Button(onClick = {
-                        hour = (hour + 1) % 24
-                        Prefs.setReportHour(ctx, hour)
-                        Reports.schedule(ctx)
-                    }) { Text("+1 ч") }
-                    TextButton(onClick = {
-                        if (Build.VERSION.SDK_INT >= 33) {
-                            notif.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                        Reports.sendTest(ctx)
-                    }) { Text("Пробный") }
-                }
-            }
-        }
-
-        Cap("Виджет")
-        CardBox {
-            Text("Долгое нажатие на рабочем столе → Виджеты → Экранное время.", fontSize = 15.sp)
         }
         Spacer(Modifier.height(24.dp))
     }

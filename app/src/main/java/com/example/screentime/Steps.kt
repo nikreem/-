@@ -192,7 +192,12 @@ class StepsReceiver : BroadcastReceiver() {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) schedule(ctx)
         if (!StepSync.allowed(ctx)) return
         val res = goAsync()
-        StepSync.readOnce(ctx) { res.finish() }
+        StepSync.readOnce(ctx) {
+            Thread {
+                runCatching { StatsWidget.refreshAll(ctx) }
+                res.finish()
+            }.start()
+        }
     }
 
     companion object {
