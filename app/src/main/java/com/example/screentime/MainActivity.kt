@@ -110,6 +110,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Reports.schedule(this)
+        if (StepSync.allowed(this)) StepsReceiver.schedule(this)
         setContent { AppTheme { App() } }
     }
 }
@@ -205,7 +206,7 @@ fun BottomBar(tab: Int, onTab: (Int) -> Unit) {
             .navigationBarsPadding()
             .padding(vertical = 6.dp)
     ) {
-        listOf("Статистика", "Детокс", "Настройки").forEachIndexed { i, n ->
+        listOf("Статистика", "Шаги", "Детокс", "Настройки").forEachIndexed { i, n ->
             val on = i == tab
             Column(
                 Modifier.weight(1f).clickable { onTab(i) }.padding(vertical = 6.dp),
@@ -408,7 +409,8 @@ fun Root(refresh: Int) {
                         StatsScreen(d, range, onRange = { range = it }, onPick = { selected = it })
                     }
                 }
-                1 -> DetoxScreen(refresh)
+                1 -> StepsScreen(refresh)
+                2 -> DetoxScreen(refresh)
                 else -> SettingsScreen()
             }
         }
