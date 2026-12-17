@@ -464,6 +464,11 @@ fun StatsScreen(d: Data, range: Int, onRange: (Int) -> Unit, onPick: (String) ->
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
     ) {
         Spacer(Modifier.height(12.dp))
+        val flames = rememberFlames(d)
+        AllFlameCard(flames)
+        Spacer(Modifier.height(8.dp))
+        ScreenFlameCard(flames)
+        Spacer(Modifier.height(12.dp))
         Segmented(names, range, onRange)
 
         Row(

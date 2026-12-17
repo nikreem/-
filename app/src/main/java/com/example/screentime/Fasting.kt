@@ -145,7 +145,7 @@ object FastStore {
 
 // ---------- Расчёты ----------
 
-private fun dayNum(ms: Long): Long = (ms + TimeZone.getDefault().getOffset(ms)) / 86_400_000L
+fun dayNum(ms: Long): Long = (ms + TimeZone.getDefault().getOffset(ms)) / 86_400_000L
 
 /** (текущая серия, лучшая серия) в днях: день засчитан, если в него завершено голодание не короче цели. */
 private fun streaks(h: List<Fast>, nowMs: Long): Pair<Int, Int> {
@@ -338,6 +338,8 @@ fun FastingScreen() {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
     ) {
         Title("Голодание")
+        FastFlameCard(rememberFlames(ver))
+        Spacer(Modifier.height(12.dp))
 
         // Кольца в стиле «Активность»
         Box(

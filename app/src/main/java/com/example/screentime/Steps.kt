@@ -18,6 +18,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +37,8 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -102,6 +105,12 @@ object StepStore {
 
     private fun prefs(ctx: Context) =
         ctx.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    fun goal(ctx: Context): Int = prefs(ctx).getInt("goal", 8000)
+
+    fun setGoal(ctx: Context, g: Int) {
+        prefs(ctx).edit().putInt("goal", g).apply()
+    }
 
     private fun hourKey(): String =
         SimpleDateFormat("yyyyMMddHH", Locale.US).format(Date())
@@ -532,6 +541,7 @@ fun StepsScreen(refresh: Int) {
     var offset by remember { mutableStateOf(0) }
     var sel by remember { mutableStateOf<Int?>(null) }
     var tick by remember { mutableStateOf(0) }
+    var goal by remember { mutableStateOf(StepStore.goal(ctx)) }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         granted = ok
@@ -569,6 +579,8 @@ fun StepsScreen(refresh: Int) {
         (6 downTo 0).map { data.daily[dkey(cal(-it))] ?: 0L }
     }
     val weekAvg = avgActive(week)
+    val todaySteps = data.daily[dayKey(0)] ?: 0L
+    val flames = rememberFlames(Triple(todaySteps >= goal, goal, refresh))
 
     val s = sel?.takeIf { it in p.bars.indices }
     val shownValue = if (s != null) p.bars[s] else p.value
@@ -580,6 +592,8 @@ fun StepsScreen(refresh: Int) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
     ) {
         Title("Шаги")
+        StepsFlameCard(flames)
+        Spacer(Modifier.height(12.dp))
         Segmented(listOf("Д", "Н", "М", "6М", "Г"), range) {
             range = it
             offset = 0
@@ -674,6 +688,37 @@ fun StepsScreen(refresh: Int) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Тренд", fontSize = 16.sp, color = Muted)
                 Text(trend, fontSize = 16.sp, color = Muted, fontWeight = FontWeight.Medium)
+            }
+        }
+
+        // Цель на день
+        Cap("Цель на день")
+        CardBox {
+            Column {
+                Text("Сегодня ${nf(todaySteps)} из ${nf(goal.toLong())}", fontSize = 16.sp)
+                Spacer(Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    progress = { (todaySteps.toFloat() / goal.toFloat()).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(5000, 8000, 10000, 12000, 15000).forEach { g ->
+                        FilterChip(
+                            selected = goal == g,
+                            onClick = {
+                                goal = g
+                                StepStore.setGoal(ctx, g)
+                            },
+                            label = { Text(nf(g.toLong())) }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text("Цель выполнена: огонёк горит, серия растёт.", fontSize = 12.sp, color = Muted)
             }
         }
 
