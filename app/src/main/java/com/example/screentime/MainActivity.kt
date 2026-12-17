@@ -206,7 +206,7 @@ fun BottomBar(tab: Int, onTab: (Int) -> Unit) {
             .navigationBarsPadding()
             .padding(vertical = 6.dp)
     ) {
-        listOf("Статистика", "Шаги", "Детокс", "Настройки").forEachIndexed { i, n ->
+        listOf("Статистика", "Шаги", "Пост", "Детокс", "Настройки").forEachIndexed { i, n ->
             val on = i == tab
             Column(
                 Modifier.weight(1f).clickable { onTab(i) }.padding(vertical = 6.dp),
@@ -221,7 +221,7 @@ fun BottomBar(tab: Int, onTab: (Int) -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     n,
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     color = if (on) AccentBlue else Muted,
                     fontWeight = if (on) FontWeight.Medium else FontWeight.Normal
                 )
@@ -410,7 +410,8 @@ fun Root(refresh: Int) {
                     }
                 }
                 1 -> StepsScreen(refresh)
-                2 -> DetoxScreen(refresh)
+                2 -> FastingScreen()
+                3 -> DetoxScreen(refresh)
                 else -> SettingsScreen()
             }
         }
